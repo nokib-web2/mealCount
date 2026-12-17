@@ -2172,7 +2172,7 @@
               offBadge = `<span class="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded block mt-0.5">🛑 মিল বন্ধ (${formatDateNice(offNotice.fromDate)} হতে ${formatDateNice(offNotice.resumeDate)} পর্যন্ত)${offNotice.note ? ` - ${offNotice.note}` : ''}</span>`;
             }
             const currentVal = curMeals[m.id] !== undefined ? curMeals[m.id] : defaultVal;
-            const options = [0, 1, 2, 3, 4, 5, 6].map(num => `
+            const options = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => `
                 <option value="${num}" ${currentVal == num ? 'selected' : ''}>${num}</option>
             `).join('');
 
