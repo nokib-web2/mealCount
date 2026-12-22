@@ -1,7 +1,7 @@
 {
   "name": "Meal Tracker Pro - Mess & Meal Manager",
   "short_name": "MealTracker",
-  "description": "Mobile-first meal count and mess expense management with Google Drive sync",
+  "description": "Mobile-first meal count and mess expense management",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

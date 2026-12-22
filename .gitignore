@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+meal_tracker_db.json

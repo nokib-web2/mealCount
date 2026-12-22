@@ -1,0 +1,13 @@
+{
+  "name": "mealcount",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-08-04",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "MONGODB_DATABASE": "mealcount"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "mealcount",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes wrangler@4 dev",
+    "deploy": "npx --yes wrangler@4 deploy"
+  },
+  "dependencies": {
+    "mongodb": "6.20.0"
+  }
+}

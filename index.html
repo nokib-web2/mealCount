@@ -65,6 +65,7 @@
   <div id="authOverlay" class="fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center p-6 text-center">
     <h1 class="text-2xl font-bold mb-1">Meal Tracker Pro</h1>
     <p class="text-sm text-slate-500 mb-6">Login to view or manage meals</p>
+    <p data-database-status role="status" class="mb-3 text-xs text-slate-500"></p>
 
     <div class="w-full max-w-xs flex bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-500 mb-4">
       <button onclick="setAuthTab('member')" id="tabMemberBtn" class="flex-1 py-2 rounded-lg tab-active">Member Login</button>
@@ -266,6 +267,16 @@
       <button onclick="showTab('costs')" id="btn-costs" class="flex-1 py-2 rounded-lg">Costs</button>
       <button onclick="showTab('admin')" id="btn-admin" class="flex-1 py-2 rounded-lg">Admin</button>
     </nav>
+    <div class="no-print mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+      <span id="databaseBadge" role="status" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100">Ready</span>
+      <div class="flex gap-2">
+        <button type="button" onclick="syncDatabase()" class="underline">Sync now</button>
+        <span id="draftActions" class="hidden">
+          <button type="button" onclick="downloadDraft()" class="underline">Download draft</button>
+          <button type="button" onclick="reloadDatabase()" class="underline ml-2">Reload server data</button>
+        </span>
+      </div>
+    </div>
 
     <!-- CONTENT TABS -->
     <section id="tab-summary" class="tab-content space-y-4">
@@ -454,33 +465,21 @@
             <div id="adminDetailedAuditLog" class="space-y-2 text-xs max-h-64 overflow-y-auto"></div>
         </div>
 
-        <!-- Google Drive Database -->
-        <div class="bg-white border rounded-2xl p-4 space-y-2">
-            <div class="flex justify-between items-center">
-              <h3 class="font-bold text-sm">Google Drive Database</h3>
-              <span id="driveBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">Local Only</span>
-            </div>
-            <p class="text-xs text-slate-500">Store database in your personal Google Drive via Google Apps Script.</p>
-            <input type="url" id="googleDriveUrlInput" placeholder="Google Apps Script Web App URL" class="w-full p-2 border rounded-lg text-xs font-mono">
-            <div class="flex gap-2">
-              <button onclick="saveGoogleDriveUrl()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg text-xs font-bold">Save URL</button>
-              <button onclick="syncGoogleDrive()" class="flex-1 bg-slate-900 text-white py-2 rounded-lg text-xs font-bold">Sync Drive</button>
-            </div>
+        <div id="driveImport" class="bg-white border rounded-2xl p-4 space-y-2">
+            <h3 class="font-bold text-sm">Import Google Drive backup</h3>
+            <p class="text-xs text-slate-500">Choose meal_tracker_db.json before adding records to MongoDB.</p>
+            <input type="file" id="driveBackupFile" accept=".json,application/json" class="w-full p-2 border rounded-lg text-xs">
+            <label class="flex gap-2 items-center text-xs">
+              <input type="checkbox" id="includeBrowserBackups">
+              Include monthly backups and meal-off notices saved in this browser
+            </label>
+            <button type="button" id="importDriveButton" onclick="importDriveBackup()" class="bg-slate-900 text-white py-2 px-4 rounded-lg text-xs font-bold">Import backup</button>
         </div>
-
-            <!-- Admin Password -->
-            <div class="bg-white border rounded-2xl p-4 space-y-2">
-                <h3 class="font-bold text-sm">Change Admin Password</h3>
-                <div class="flex gap-2">
-                  <input type="password" id="adminPinInput" placeholder="Enter new password" class="flex-1 p-2 border rounded-lg text-xs font-mono">
-                  <button onclick="saveAdminPin()" class="bg-slate-800 text-white px-4 rounded-lg text-xs font-bold">Save</button>
-                </div>
-            </div>
 
         <!-- Danger Zone / Database Reset -->
         <div class="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-2">
             <h3 class="font-bold text-sm text-red-700">Database Clean / Reset</h3>
-            <p class="text-xs text-red-600">Erase all members, meals, and expenses from both this device and Google Drive.</p>
+            <p class="text-xs text-red-600">Erase all members, meals, expenses, and archived reports from MongoDB.</p>
             <button onclick="resetAllData()" class="w-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2.5 rounded-xl transition">
                 🗑️ Clean & Reset Entire Database
             </button>
@@ -489,38 +488,13 @@
 
   </main>
 
+  <script src="/sync.js"></script>
   <script>
-    // Set your Google Apps Script Web App URL here ONCE, so no mobile device ever needs to type it again!
-    const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwijBGqt9P4hUjWcx_e-jhR0jK4V0l0VwAqeaRJGSmsB2Hh3V6R83CgQyxxg9A_olRj3A/exec";
-
-    let state = JSON.parse(localStorage.getItem('mt_pro_data')) || {
-        currentUser: null, // { role: 'admin'|'member', name: '...', phone: '...' }
-        adminPin: "@nokib",
-        googleDriveUrl: DEFAULT_GOOGLE_SCRIPT_URL,
-        members: [],
-        meals: {},
-        costs: [],
-        logs: [],
-        monthlyBackups: {},
-        mealOffNotices: []
-    };
-
-    if (!state.monthlyBackups) state.monthlyBackups = {};
-    if (!state.mealOffNotices) state.mealOffNotices = [];
-    if (!state.adminPin) state.adminPin = "@nokib";
-    // Always use the configured default URL if state url is missing
-    if (!state.googleDriveUrl || state.googleDriveUrl !== DEFAULT_GOOGLE_SCRIPT_URL) {
-      state.googleDriveUrl = DEFAULT_GOOGLE_SCRIPT_URL;
-    }
-
     let selectedShareMember = null;
 
-    function save(skipDrive = false) { 
-        localStorage.setItem('mt_pro_data', JSON.stringify(state));
-        render();
-        if (!skipDrive && state.googleDriveUrl) {
-          pushDriveBackground();
-        }
+    function escapeHtml(value) {
+      const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+      return String(value ?? '').replace(/[&<>"']/g, char => entities[char]);
     }
 
     function addLog(action, type = 'general', details = null) {
@@ -557,41 +531,26 @@
       const name = document.getElementById('loginName').value.trim();
       const phone = document.getElementById('loginPhone').value.trim();
       if (!name || !phone) return alert("Please enter both Name and Mobile Number");
-
-      const cleanPhone = phone.replace(/[^0-9]/g, '');
-      const matched = state.members.find(m => {
-        const mPhone = (m.phone || '').replace(/[^0-9]/g, '');
-        return m.name.toLowerCase() === name.toLowerCase() && (mPhone.endsWith(cleanPhone) || cleanPhone.endsWith(mPhone));
-      });
-
-      if (!matched) {
-        return alert("Member not found! Ask admin to add your name & mobile number first.");
-      }
-
-      state.currentUser = { role: 'member', id: matched.id, name: matched.name, phone: matched.phone };
-      addLog(`Member ${matched.name} logged in`);
-      save(true);
-      document.getElementById('authOverlay').classList.add('hidden');
+      return signIn({ role: 'member', name, phone });
     }
 
     function loginAdmin() {
-      const pin = document.getElementById('adminPin').value.trim();
-      const expected = state.adminPin || "@nokib";
-      if (pin !== expected && pin !== "@nokib") return alert("Incorrect password!");
-
-      const adminName = document.getElementById('adminName').value.trim() || 'Nokib';
-      state.currentUser = { role: 'admin', id: 'admin', name: adminName, phone: 'Admin' };
-      addLog(`Admin logged in as ${adminName}`);
-      save(true);
-      document.getElementById('authOverlay').classList.add('hidden');
+      const name = document.getElementById('adminName').value.trim();
+      const password = document.getElementById('adminPin').value;
+      if (!password) return alert("Please enter the admin password");
+      return signIn({ role: 'admin', name, password });
     }
 
-    function logout() {
-      if (typeof cancelCostEdit === 'function') cancelCostEdit();
-      state.currentUser = null;
-      save(true);
-      document.getElementById('authOverlay').classList.remove('hidden');
-      setAuthTab('member');
+    async function logout() {
+      if (await closeSession()) {
+        cancelCostEdit();
+        setAuthTab('member');
+        showTab('summary');
+        closeShareModal();
+        closeUserActivityModal();
+        closeVoucherModal();
+        closeEditMemberModal();
+      }
     }
 
     // -------------------------------------------------------------
@@ -685,14 +644,19 @@
       }
     }
 
+    function shareMemberById(id) {
+      const member = state.members.find(item => item.id === id);
+      if (member) openShareModal(member);
+    }
+
     function openShareModal(member) {
       selectedShareMember = member;
       const appUrl = window.location.href.split('#')[0];
       document.getElementById('shareTextPreview').innerHTML = `
         <div class="font-bold text-slate-800">🍽️ Meal Tracker Pro Login:</div>
-        <div><b>Name:</b> ${member.name}</div>
-        <div><b>Mobile:</b> ${member.phone}</div>
-        <div><b>App Link:</b> <span class="text-blue-600 break-all">${appUrl}</span></div>
+        <div><b>Name:</b> ${escapeHtml(member.name)}</div>
+        <div><b>Mobile:</b> ${escapeHtml(member.phone)}</div>
+        <div><b>App Link:</b> <span class="text-blue-600 break-all">${escapeHtml(appUrl)}</span></div>
       `;
       document.getElementById('shareModal').classList.remove('hidden');
     }
@@ -739,13 +703,13 @@
       const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
       const userLogs = state.logs.filter(l => {
         const matchUser = (l.user || '').toLowerCase() === userName.toLowerCase() ||
-          (l.details?.memberName && l.details.memberName.toLowerCase() === userName.toLowerCase());
+          (typeof l.details?.memberName === 'string' && l.details.memberName.toLowerCase() === userName.toLowerCase());
         const within30Days = l.timestamp ? (l.timestamp >= thirtyDaysAgo) : true;
         return matchUser && within30Days;
       });
 
       if (userLogs.length === 0) {
-        list.innerHTML = `<div class="text-slate-400 text-center py-4 text-xs">No activity logged for ${userName} in the last 30 days.</div>`;
+        list.innerHTML = `<div class="text-slate-400 text-center py-4 text-xs">No activity logged for ${escapeHtml(userName)} in the last 30 days.</div>`;
       } else {
         list.innerHTML = userLogs.map(l => {
           const isMealEdit = (l.type === 'meal_edit') || (l.action.toLowerCase().includes('edited') && l.action.toLowerCase().includes('meal'));
@@ -758,9 +722,9 @@
             <div class="p-2.5 border rounded-xl bg-slate-50 space-y-1">
               <div class="flex items-center gap-1.5 flex-wrap">
                 ${tag}
-                <span class="text-[10px] text-slate-400 font-mono">${l.time}</span>
+                <span class="text-[10px] text-slate-400 font-mono">${escapeHtml(l.time)}</span>
               </div>
-              <div class="font-medium text-slate-800 text-xs">${l.action}</div>
+              <div class="font-medium text-slate-800 text-xs">${escapeHtml(l.action)}</div>
             </div>
           `;
         }).join('');
@@ -886,8 +850,8 @@
           <div class="bg-slate-50 p-2.5 rounded-xl flex justify-between items-center text-xs">
             <div>
               <span class="text-[10px] text-slate-400 uppercase font-bold block">Member Name</span>
-              <b class="text-sm text-slate-800">${d.member.name}</b>
-              <span class="text-[10px] text-slate-400 block font-mono">${d.member.phone || 'No mobile'}</span>
+              <b class="text-sm text-slate-800">${escapeHtml(d.member.name)}</b>
+              <span class="text-[10px] text-slate-400 block font-mono">${escapeHtml(d.member.phone || 'No mobile')}</span>
             </div>
             <div class="text-right">
               <span class="text-[10px] text-slate-400 uppercase font-bold block">Date</span>
@@ -1179,7 +1143,7 @@
       }) || null;
     }
 
-    function submitMealOffNotice() {
+    async function submitMealOffNotice() {
       if (!state.currentUser || state.currentUser.role !== 'member') {
         return alert("Only logged in members can submit meal off notices.");
       }
@@ -1232,18 +1196,18 @@
         { memberId: state.currentUser.id, fromDate, resumeDate, note }
       );
 
-      save();
+      if (!await save()) return;
       alert(`মিল বন্ধের নোটিশ সফলভাবে জমা হয়েছে!\n\nবন্ধের শুরু: ${formatDateNice(fromDate)}\nপুনরায় চালু: ${formatDateNice(resumeDate)}${note ? `\nনোট: ${note}` : ''}`);
     }
 
-    function cancelMemberOffNotice(noticeId) {
+    async function cancelMemberOffNotice(noticeId) {
       if (!confirm("Are you sure you want to cancel this meal OFF notice and resume meals?")) return;
       state.mealOffNotices = state.mealOffNotices || [];
       const notice = state.mealOffNotices.find(n => n.id == noticeId);
       if (!notice) return;
       notice.status = 'cancelled';
       addLog(`Meal OFF notice cancelled for ${notice.memberName} (${notice.fromDate} - ${notice.resumeDate})`, 'meal_off_cancel');
-      save();
+      if (!await save()) return;
       alert(`${notice.memberName}-এর মিল বন্ধের নোটিশ বাতিল করা হয়েছে। মিল পুনরায় চালু হিসেবে গণ্য হবে।`);
     }
 
@@ -1297,7 +1261,7 @@
                 ${myActiveNotice.note ? `
                   <div class="flex justify-between items-center border-t border-slate-100 pt-1.5">
                     <span class="text-slate-500">কারণ / নোট:</span>
-                    <span class="text-slate-800 italic">"${myActiveNotice.note}"</span>
+                    <span class="text-slate-800 italic">"${escapeHtml(myActiveNotice.note)}"</span>
                   </div>
                 ` : ''}
               </div>
@@ -1387,12 +1351,12 @@
                   <div class="p-2.5 border border-red-200 rounded-xl bg-white flex justify-between items-center gap-2 text-xs">
                     <div>
                       <div class="flex items-center gap-1.5">
-                        <b class="text-slate-800 font-bold">${n.memberName}</b>
+                        <b class="text-slate-800 font-bold">${escapeHtml(n.memberName)}</b>
                         <span class="text-[10px] bg-red-100 text-red-700 font-bold px-1.5 py-0.2 rounded">মিল বন্ধ</span>
                       </div>
                       <span class="text-[11px] text-slate-500 block mt-0.5">
                         ${formatDateNice(n.fromDate)} থেকে বন্ধ &bull; <b class="text-green-700">${formatDateNice(n.resumeDate)} চালু</b>
-                        ${n.note ? ` &bull; <span class="italic text-slate-400">"${n.note}"</span>` : ''}
+                        ${n.note ? ` &bull; <span class="italic text-slate-400">"${escapeHtml(n.note)}"</span>` : ''}
                       </span>
                     </div>
                     <button type="button" onclick="cancelMemberOffNotice(${n.id})" class="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 bg-red-50 hover:bg-red-100 rounded-lg transition shrink-0" title="Cancel notice">
@@ -1425,7 +1389,7 @@
       }
     }
 
-    function submitAdminMealOffNotice() {
+    async function submitAdminMealOffNotice() {
       const select = document.getElementById('adminOffMemberSelect');
       const fromEl = document.getElementById('adminOffFromDate');
       const resumeEl = document.getElementById('adminOffResumeDate');
@@ -1494,10 +1458,10 @@
         { memberId: member.id, fromDate, resumeDate, note }
       );
 
-      save();
+      const synced = await save();
       toggleAdminAddOffForm(false);
       if (noteEl) noteEl.value = '';
-      alert(`মেম্বার ${member.name}-এর মিল বন্ধের নোটিশ সফলভাবে সেভ হয়েছে!\n\nবন্ধ শুরু: ${formatDateNice(fromDate)}\nপুনরায় চালু: ${formatDateNice(resumeDate)}`);
+      if (synced) alert(`মেম্বার ${member.name}-এর মিল বন্ধের নোটিশ সফলভাবে সেভ হয়েছে!\n\nবন্ধ শুরু: ${formatDateNice(fromDate)}\nপুনরায় চালু: ${formatDateNice(resumeDate)}`);
     }
 
     function renderAdminTabOffNotices() {
@@ -1518,7 +1482,7 @@
       if (select) {
         const curVal = select.value;
         select.innerHTML = `<option value="">Select Member...</option>` +
-          state.members.map(m => `<option value="${m.id}">${m.name} (${m.phone || 'No phone'})</option>`).join('');
+          state.members.map(m => `<option value="${m.id}">${escapeHtml(m.name)} (${escapeHtml(m.phone || 'No phone')})</option>`).join('');
         if (curVal) select.value = curVal;
       }
 
@@ -1550,13 +1514,13 @@
         <div class="p-2.5 border border-red-200 rounded-xl bg-white flex justify-between items-center gap-2 shadow-2xs">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <b class="text-slate-800 font-bold">${n.memberName}</b>
+              <b class="text-slate-800 font-bold">${escapeHtml(n.memberName)}</b>
               <span class="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.2 rounded">🛑 মিল বন্ধ</span>
             </div>
             <div class="text-[11px] text-slate-600 mt-0.5">
               <span>${formatDateNice(n.fromDate)}</span> থেকে 
               <b class="text-green-700">${formatDateNice(n.resumeDate)}</b> চালু
-              ${n.note ? `<span class="italic text-slate-400 block sm:inline sm:ml-1">&bull; "${n.note}"</span>` : ''}
+              ${n.note ? `<span class="italic text-slate-400 block sm:inline sm:ml-1">&bull; "${escapeHtml(n.note)}"</span>` : ''}
             </div>
           </div>
           <button type="button" onclick="cancelMemberOffNotice(${n.id})" class="text-red-500 hover:text-red-700 hover:bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg text-xs font-bold transition shrink-0" title="Cancel notice and resume meal">
@@ -1569,7 +1533,7 @@
     // -------------------------------------------------------------
     // MONTHLY REPORT BACKUP & ARCHIVE
     // -------------------------------------------------------------
-    function archiveCurrentMonth() {
+    async function archiveCurrentMonth() {
       const month = document.getElementById('monthSelect').value;
       if (!confirm(`Save permanent backup snapshot for ${month}?`)) return;
 
@@ -1607,7 +1571,7 @@
       };
 
       addLog(`Created monthly report backup for ${month}`);
-      save();
+      if (!await save()) return;
       alert(`Monthly backup for ${month} saved successfully!`);
     }
 
@@ -1627,7 +1591,7 @@
     // -------------------------------------------------------------
     // MEALS & COSTS
     // -------------------------------------------------------------
-    function saveMeals() {
+    async function saveMeals() {
         const date = document.getElementById('mealDate').value;
         if(!date) return alert("Select a date");
         if(!state.meals[date]) state.meals[date] = {};
@@ -1688,7 +1652,7 @@
             });
         }
 
-        save();
+        if (!await save()) return;
         if (changes.length > 0) {
             alert(`Meals saved for ${date}!\nChanges recorded: ${changes.join(', ')}`);
         } else {
@@ -1720,7 +1684,7 @@
 
     let editingCostId = null;
 
-    function saveCost() {
+    async function saveCost() {
         const amtRaw = document.getElementById('costAmount').value;
         const note = document.getElementById('costNote').value.trim();
         const dateInput = document.getElementById('costDate');
@@ -1740,7 +1704,7 @@
         } catch(e) {
           return alert("Invalid amount calculation");
         }
-        if(!amt || isNaN(amt) || amt <= 0) return alert("Invalid amount entered");
+        if(!Number.isFinite(amt) || amt <= 0) return alert("Invalid amount entered");
 
         const payerName = state.members.find(x => x.id == mid)?.name || (mid === 'mess_fund' ? 'Common Fund' : 'Member');
         const who = (state.currentUser && state.currentUser.role === 'admin') ? 'Admin' : `Member ${state.currentUser ? state.currentUser.name : ''}`;
@@ -1762,7 +1726,7 @@
 
           addLog(`${who} updated expense: ${amt} (${cost.note})`);
           cancelCostEdit();
-          save();
+          if (!await save()) return;
           alert("Expense updated successfully!");
         } else {
           state.costs.push({
@@ -1776,8 +1740,7 @@
           addLog(`${who} added cost: ${amt} by ${payerName}`);
           document.getElementById('costAmount').value = '';
           document.getElementById('costNote').value = '';
-          save();
-          alert("Cost Saved Successfully");
+          if (await save()) alert("Cost Saved Successfully");
         }
     }
 
@@ -1882,134 +1845,6 @@
         document.getElementById('btn-'+tab).classList.add('tab-active');
     }
 
-    // -------------------------------------------------------------
-    // GOOGLE DRIVE DATABASE (CORS & file:/// Immune Sync)
-    // -------------------------------------------------------------
-    function saveGoogleDriveUrl() {
-      const url = document.getElementById('googleDriveUrlInput').value.trim();
-      state.googleDriveUrl = url;
-      save(true);
-      alert("Google Drive Web App URL saved!");
-      if (url) syncGoogleDrive();
-    }
-
-    function saveAdminPin() {
-      const pin = document.getElementById('adminPinInput').value.trim();
-      if (!pin) return alert("Enter valid PIN");
-      state.adminPin = pin;
-      save(true);
-      alert("Admin PIN updated!");
-    }
-
-    function fetchDriveData(url) {
-      return new Promise((resolve, reject) => {
-        const sep = url.includes('?') ? '&' : '?';
-        const callbackName = 'gdrive_cb_' + Date.now();
-        const script = document.createElement('script');
-        script.src = `${url}${sep}action=read&callback=${callbackName}`;
-        
-        const timer = setTimeout(() => {
-          cleanup();
-          // Fallback to fetch
-          fetch(`${url}${sep}action=read`)
-            .then(r => r.json())
-            .then(data => resolve(data))
-            .catch(err => reject(new Error("Timeout/Blocked. Make sure 'Who has access' is set to 'Anyone' and URL ends in '/exec'")));
-        }, 8000);
-
-        function cleanup() {
-          clearTimeout(timer);
-          delete window[callbackName];
-          if (script.parentNode) script.parentNode.removeChild(script);
-        }
-
-        window[callbackName] = function(response) {
-          cleanup();
-          resolve(response);
-        };
-
-        script.onerror = function() {
-          cleanup();
-          fetch(`${url}${sep}action=read`)
-            .then(r => r.json())
-            .then(data => resolve(data))
-            .catch(err => reject(err));
-        };
-
-        document.head.appendChild(script);
-      });
-    }
-
-    async function syncGoogleDrive(silent = false) {
-      const url = state.googleDriveUrl || DEFAULT_GOOGLE_SCRIPT_URL;
-      if (!url) {
-        if (!silent) alert("Please enter Google Apps Script URL first!");
-        return;
-      }
-
-      state.googleDriveUrl = url;
-      document.getElementById('driveBadge').innerText = "Syncing...";
-      document.getElementById('driveBadge').className = "text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700";
-
-      try {
-        const json = await fetchDriveData(url);
-
-        if (json && json.status === 'success' && json.data) {
-          const d = json.data;
-          if (d.members && Array.isArray(d.members)) state.members = d.members;
-          if (d.meals) state.meals = { ...state.meals, ...d.meals };
-          if (d.costs && Array.isArray(d.costs)) state.costs = d.costs;
-          if (d.logs && Array.isArray(d.logs)) state.logs = d.logs;
-          if (d.settings?.adminPin) state.adminPin = d.settings.adminPin;
-
-          save(true);
-          document.getElementById('driveBadge').innerText = "Drive Synced";
-          document.getElementById('driveBadge').className = "text-[10px] font-bold px-2 py-0.5 rounded bg-green-100 text-green-700";
-          if (!silent) alert("Synced with Google Drive successfully!");
-        } else {
-          await pushDriveBackground();
-          document.getElementById('driveBadge').innerText = "Drive Synced";
-          document.getElementById('driveBadge').className = "text-[10px] font-bold px-2 py-0.5 rounded bg-green-100 text-green-700";
-          if (!silent) alert("Initial database saved to Google Drive!");
-        }
-      } catch (err) {
-        console.error("Drive sync error", err);
-        document.getElementById('driveBadge').innerText = "Sync Error";
-        document.getElementById('driveBadge').className = "text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-700";
-        if (!silent) alert("Failed to connect to Google Drive.\n\nTwo things to check:\n1. In Google Apps Script -> Deploy -> Manage deployments -> edit:\n   Make sure 'Who has access' is set to 'Anyone' (NOT 'Only myself').\n2. Make sure the Web App URL ends in '/exec'.");
-      }
-    }
-
-    async function pushDriveBackground() {
-      const url = state.googleDriveUrl;
-      if (!url) return;
-      try {
-        const payload = JSON.stringify({
-          members: state.members,
-          meals: state.meals,
-          costs: state.costs,
-          logs: state.logs,
-          settings: { adminPin: state.adminPin }
-        });
-
-        // Use text/plain and no-cors to guarantee delivery without CORS preflight blocks
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: payload
-        });
-
-        document.getElementById('driveBadge').innerText = "Drive Synced";
-        document.getElementById('driveBadge').className = "text-[10px] font-bold px-2 py-0.5 rounded bg-green-100 text-green-700";
-      } catch (e) {
-        console.log("Background push error", e);
-      }
-    }
-
-    // -------------------------------------------------------------
-    // RENDER UI
-    // -------------------------------------------------------------
     function render() {
         if(!state.currentUser) {
             document.getElementById('authOverlay').classList.remove('hidden');
@@ -2021,11 +1856,11 @@
         const role = state.currentUser.role;
         const userBadge = document.getElementById('userBadge');
         if (role === 'admin') {
-          userBadge.innerHTML = `<span onclick="showUserActivity('Nokib')" class="cursor-pointer hover:underline" title="Click to view last 30 days activity">Admin: Nokib</span>`;
+          userBadge.innerHTML = `<span data-user="${escapeHtml(state.currentUser.name)}" onclick="showUserActivity(this.dataset.user)" class="cursor-pointer hover:underline" title="Click to view last 30 days activity">Admin: ${escapeHtml(state.currentUser.name)}</span>`;
           userBadge.className = "text-[10px] text-blue-600 font-bold uppercase";
           document.getElementById('btn-admin').classList.remove('hidden');
         } else {
-          userBadge.innerHTML = `<span onclick="showUserActivity('${state.currentUser.name}')" class="cursor-pointer hover:underline" title="Click to view last 30 days activity">Member: ${state.currentUser.name}</span>`;
+          userBadge.innerHTML = `<span data-user="${escapeHtml(state.currentUser.name)}" onclick="showUserActivity(this.dataset.user)" class="cursor-pointer hover:underline" title="Click to view last 30 days activity">Member: ${escapeHtml(state.currentUser.name)}</span>`;
           userBadge.className = "text-[10px] text-green-600 font-bold uppercase";
           document.getElementById('btn-admin').classList.add('hidden');
         }
@@ -2121,7 +1956,7 @@
             return `
                 <div class="p-3 border rounded-xl bg-slate-50 flex justify-between items-center gap-2">
                     <div class="min-w-0">
-                        <div class="font-bold text-sm truncate">${m.name} <span class="text-[10px] text-slate-400 font-normal">${m.phone || ''}</span></div>
+                        <div class="font-bold text-sm truncate">${escapeHtml(m.name)} <span class="text-[10px] text-slate-400 font-normal">${escapeHtml(m.phone || '')}</span></div>
                         <div class="text-[10px] text-slate-500">Meals: ${m.mMeals} | Paid: ${m.mPaid.toFixed(2)}</div>
                     </div>
                     <div class="text-right shrink-0 flex flex-col items-end gap-1">
@@ -2140,12 +1975,12 @@
         document.getElementById('memberManageList').innerHTML = state.members.map(m => `
             <div class="flex justify-between items-center py-2.5 border-b last:border-0">
                 <div>
-                  <span onclick="showUserActivity('${m.name}')" class="text-sm font-semibold cursor-pointer hover:text-blue-600 hover:underline" title="Click to view 30-day activity">${m.name}</span>
-                  <span class="text-xs text-slate-400 block">${m.phone || 'No phone'}</span>
+                  <span data-user="${escapeHtml(m.name)}" onclick="showUserActivity(this.dataset.user)" class="text-sm font-semibold cursor-pointer hover:text-blue-600 hover:underline" title="Click to view 30-day activity">${escapeHtml(m.name)}</span>
+                  <span class="text-xs text-slate-400 block">${escapeHtml(m.phone || 'No phone')}</span>
                 </div>
                 <div class="flex items-center gap-1.5">
                   <button onclick="openEditMemberModal(${m.id})" class="text-xs bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-lg font-bold transition">Edit</button>
-                  <button onclick='openShareModal(${JSON.stringify(m)})' class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 px-2.5 py-1 rounded-lg font-bold transition">Share</button>
+                  <button onclick="shareMemberById(${m.id})" class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 px-2.5 py-1 rounded-lg font-bold transition">Share</button>
                   <button onclick="removeMember(${m.id})" class="text-xs text-red-500 hover:text-red-700 px-1.5 py-1 font-semibold transition">Remove</button>
                 </div>
             </div>
@@ -2169,7 +2004,7 @@
             let defaultVal = 1;
             if (offNotice) {
               defaultVal = 0;
-              offBadge = `<span class="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded block mt-0.5">🛑 মিল বন্ধ (${formatDateNice(offNotice.fromDate)} হতে ${formatDateNice(offNotice.resumeDate)} পর্যন্ত)${offNotice.note ? ` - ${offNotice.note}` : ''}</span>`;
+              offBadge = `<span class="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded block mt-0.5">🛑 মিল বন্ধ (${formatDateNice(offNotice.fromDate)} হতে ${formatDateNice(offNotice.resumeDate)} পর্যন্ত)${offNotice.note ? ` - ${escapeHtml(offNotice.note)}` : ''}</span>`;
             }
             const currentVal = curMeals[m.id] !== undefined ? curMeals[m.id] : defaultVal;
             const options = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => `
@@ -2179,7 +2014,7 @@
             return `
                 <div class="flex items-center justify-between p-2.5 border rounded-xl bg-slate-50 gap-2">
                     <div class="min-w-0">
-                      <span class="text-xs font-bold text-slate-800 block truncate">${m.name}</span>
+                      <span class="text-xs font-bold text-slate-800 block truncate">${escapeHtml(m.name)}</span>
                       ${role === 'member' ? '<span class="text-[10px] text-green-600 font-semibold block">(Your Meal)</span>' : ''}
                       ${offBadge}
                     </div>
@@ -2247,7 +2082,7 @@
                 const chips = state.members.map(m => {
                   const val = dMeals[m.id];
                   if (val !== undefined) totalDay += val;
-                  return `<span class="inline-block bg-white border border-slate-200 px-1.5 py-0.5 rounded text-[10px] text-slate-700 mr-1 mt-0.5 font-medium">${m.name}: <b class="text-slate-900">${val !== undefined ? val : '-'}</b></span>`;
+                  return `<span class="inline-block bg-white border border-slate-200 px-1.5 py-0.5 rounded text-[10px] text-slate-700 mr-1 mt-0.5 font-medium">${escapeHtml(m.name)}: <b class="text-slate-900">${val !== undefined ? val : '-'}</b></span>`;
                 }).join('');
 
                 return `
@@ -2282,7 +2117,7 @@
         const costMemberSelect = document.getElementById('costMember');
         if (costMemberSelect) {
           if (role === 'member') {
-            costMemberSelect.innerHTML = `<option value="${state.currentUser.id}" selected>${state.currentUser.name} (You)</option>`;
+            costMemberSelect.innerHTML = `<option value="${state.currentUser.id}" selected>${escapeHtml(state.currentUser.name)} (You)</option>`;
             costMemberSelect.disabled = true;
             costMemberSelect.classList.add('bg-slate-100', 'cursor-not-allowed');
           } else {
@@ -2291,7 +2126,7 @@
             const curVal = costMemberSelect.value;
             costMemberSelect.innerHTML = `<option value="">Paid By Member...</option>` + 
                 `<option value="mess_fund">Common Mess Fund</option>` +
-                state.members.map(m => `<option value="${m.id}">${m.name} (${m.phone || ''})</option>`).join('');
+                state.members.map(m => `<option value="${m.id}">${escapeHtml(m.name)} (${escapeHtml(m.phone || '')})</option>`).join('');
             if (curVal) costMemberSelect.value = curVal;
           }
         }
@@ -2331,10 +2166,10 @@
                 <div class="min-w-0 flex-1">
                   <div class="flex items-baseline gap-1.5 flex-wrap">
                     <b class="text-sm font-mono text-slate-900">${c.amount.toFixed(2)}</b>
-                    <span class="text-xs text-slate-600">by <span class="font-bold text-slate-800">${payer}</span></span>
+                    <span class="text-xs text-slate-600">by <span class="font-bold text-slate-800">${escapeHtml(payer)}</span></span>
                     ${isOwn ? '<span class="text-[9px] bg-green-100 text-green-700 font-bold px-1.5 py-0.5 rounded">You</span>' : ''}
                   </div>
-                  <span class="text-[11px] text-slate-500 block truncate mt-0.5">${c.note || 'Mess Expense'} &bull; <span class="font-mono text-[10px] text-slate-400">${c.date}</span></span>
+                  <span class="text-[11px] text-slate-500 block truncate mt-0.5">${escapeHtml(c.note || 'Mess Expense')} &bull; <span class="font-mono text-[10px] text-slate-400">${c.date}</span></span>
                 </div>
                 ${canManage ? `
                   <div class="flex items-center gap-1.5 shrink-0">
@@ -2356,7 +2191,7 @@
             archivedEl.innerHTML = backups.sort((a,b) => b.month.localeCompare(a.month)).map(b => `
               <div class="p-2 border rounded-xl bg-slate-50 flex justify-between items-center text-xs">
                 <div>
-                  <div class="font-bold text-slate-800">${b.month} <span class="text-[10px] text-slate-400 font-normal">(${b.savedAt})</span></div>
+                  <div class="font-bold text-slate-800">${b.month} <span class="text-[10px] text-slate-400 font-normal">(${escapeHtml(b.savedAt)})</span></div>
                   <div class="text-[10px] text-slate-500">Cost: ${b.totalCost.toFixed(2)} | Meals: ${b.totalMeals} | Rate: ${b.rate.toFixed(2)}</div>
                 </div>
                 <div class="flex items-center gap-1.5">
@@ -2382,10 +2217,10 @@
             <div class="border-b pb-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   ${tag}
-                  <span onclick="showUserActivity('${l.user}')" class="text-blue-600 font-bold hover:underline cursor-pointer" title="Click to view 30 days activity">${l.user}:</span>
-                  <span class="text-slate-700 font-medium">${l.action}</span>
+                  <span data-user="${escapeHtml(l.user)}" onclick="showUserActivity(this.dataset.user)" class="text-blue-600 font-bold hover:underline cursor-pointer" title="Click to view 30 days activity">${escapeHtml(l.user)}:</span>
+                  <span class="text-slate-700 font-medium">${escapeHtml(l.action)}</span>
                 </div>
-                <span class="text-slate-400 text-[10px] block mt-0.5 font-mono">${l.time}</span>
+                <span class="text-slate-400 text-[10px] block mt-0.5 font-mono">${escapeHtml(l.time)}</span>
             </div>
           `;
         }).join('');
@@ -2394,7 +2229,6 @@
         renderAdminLogs();
         renderAdminTabOffNotices();
 
-        document.getElementById('googleDriveUrlInput').value = state.googleDriveUrl || '';
     }
 
     let currentAdminLogFilter = 'all';
@@ -2461,11 +2295,11 @@
             <div class="space-y-0.5 min-w-0">
               <div class="flex items-center gap-1.5 flex-wrap">
                 ${tag}
-                <span class="font-bold text-slate-800 cursor-pointer hover:underline hover:text-blue-600" onclick="showUserActivity('${l.user}')">${l.user}</span>
+                <span class="font-bold text-slate-800 cursor-pointer hover:underline hover:text-blue-600" data-user="${escapeHtml(l.user)}" onclick="showUserActivity(this.dataset.user)">${escapeHtml(l.user)}</span>
               </div>
-              <p class="text-xs text-slate-700 font-medium break-words">${l.action}</p>
+              <p class="text-xs text-slate-700 font-medium break-words">${escapeHtml(l.action)}</p>
             </div>
-            <span class="text-[10px] text-slate-400 shrink-0 font-mono">${l.time || ''}</span>
+            <span class="text-[10px] text-slate-400 shrink-0 font-mono">${escapeHtml(l.time || '')}</span>
           </div>
         `;
       }).join('');
@@ -2498,24 +2332,12 @@
     }
 
     async function resetAllData() {
-        if(!confirm("Are you sure you want to erase ALL data (members, meals, expenses) from both local storage and Google Drive? This cannot be undone!")) return;
+      if (state.currentUser?.role !== 'admin') return;
+      if (!confirm("Erase all members, meals, expenses, and archived reports from MongoDB?")) return;
 
-        state.members = [];
-        state.meals = {};
-        state.costs = [];
-        state.monthlyBackups = {};
-        state.logs = [{ user: 'Admin', time: new Date().toLocaleString(), action: 'Database cleared & reset to empty' }];
-
-        localStorage.removeItem('mt_pro_data');
-        localStorage.setItem('mt_pro_data', JSON.stringify(state));
-
-        // Push empty clean state to Google Drive
-        if (state.googleDriveUrl) {
-            await pushDriveBackground();
-        }
-
-        alert("Database has been completely cleared!");
-        location.reload();
+      state = { ...emptyState(), currentUser: state.currentUser };
+      addLog("Database cleared and reset", "database_reset");
+      if (await save()) alert("Database has been cleared.");
     }
 
     // PWA Service Worker Registration
@@ -2534,7 +2356,7 @@
     document.getElementById('mealDate').addEventListener('change', render);
     
     render();
-    syncGoogleDrive(true); // Automatically connects and loads Google Drive DB on startup!
+    initializeDatabase();
   </script>
 </body>
 </html>
