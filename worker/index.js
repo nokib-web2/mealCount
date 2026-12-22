@@ -87,7 +87,6 @@ async function login(request, env, access, snapshots) {
     throw new ApiError(400, 'Enter a valid admin password.');
   }
 
-  await access.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   const now = Date.now();
   const windowNumber = Math.floor(now / LOGIN_WINDOW);
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
@@ -170,7 +169,7 @@ async function handleApi(request, env, pathname) {
     return json({ error: 'This request must come from the MealCount site.' }, 403);
   }
   if (!env.MONGODB_URI) return json({ error: 'MongoDB is not configured in Cloudflare.' }, 503);
-  const client = new MongoClient(env.MONGODB_URI, { serverSelectionTimeoutMS: 6000, maxPoolSize: 2 });
+  const client = new MongoClient(env.MONGODB_URI, { serverSelectionTimeoutMS: 6000, maxPoolSize: 1 });
   try {
     const db = client.db(env.MONGODB_DATABASE || 'mealcount');
     const snapshots = db.collection('mealcount_snapshots');
@@ -215,7 +214,7 @@ export default {
       return await handleApi(request, env, pathname);
     } catch (error) {
       if (error instanceof ApiError) return json({ error: error.message }, error.status);
-      console.error('MealCount database request failed', error.name, error.code);
+      console.error(JSON.stringify({ message: 'MealCount database request failed', path: pathname, name: error?.name ?? 'Error', code: error?.code ?? null }));
       return json({ error: 'Could not reach the MealCount database. Try again shortly.' }, 503);
     }
   }

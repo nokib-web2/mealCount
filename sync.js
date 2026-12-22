@@ -9,6 +9,28 @@ let revision = 0;
 let pending = null;
 let activeSync = null;
 let loginInProgress = false;
+let lastVisibilitySync = 0;
+
+function notify(message, type = 'info') {
+  if (typeof showToast === 'function') showToast(message, type);
+  else alert(message);
+}
+
+function setLoginError(message = '') {
+  const el = document.getElementById('loginError');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.toggle('hidden', !message);
+}
+
+function setLoginLoading(loading, role) {
+  const btn = document.getElementById(role === 'admin' ? 'adminLoginBtn' : 'memberLoginBtn');
+  if (!btn) return;
+  if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+  btn.disabled = loading;
+  btn.classList.toggle('opacity-70', loading);
+  btn.textContent = loading ? 'Signing in…' : btn.dataset.label;
+}
 
 function loadCachedState() {
   try {
@@ -46,7 +68,8 @@ function showDatabaseStatus(message, failed = false) {
     status.classList.toggle('text-amber-800', failed);
   }
   document.getElementById('draftActions').classList.toggle('hidden', !pending);
-  document.getElementById('driveImport').classList.toggle('hidden', revision !== 0 || !!pending);
+  const driveImport = document.getElementById('driveImport');
+  if (driveImport) driveImport.classList.toggle('hidden', revision !== 0 || !!pending);
 }
 
 async function api(route, options = {}) {
@@ -109,6 +132,8 @@ async function initializeDatabase() {
 async function signIn(credentials) {
   if (loginInProgress) return;
   loginInProgress = true;
+  setLoginError('');
+  setLoginLoading(true, credentials.role);
   const cached = loadCachedState();
   try {
     const data = await api('login', { method: 'POST', body: credentials });
@@ -119,12 +144,17 @@ async function signIn(credentials) {
     applySnapshot(data, cached);
     document.getElementById('adminPin').value = '';
     document.getElementById('loginPhone').value = '';
+    setLoginError('');
     showTab('summary');
     if (pending) syncDatabase();
-    else showDatabaseStatus('Synced');
+    else {
+      showDatabaseStatus('Synced');
+      notify('Welcome, ' + (data.user?.name || 'User') + '!', 'success');
+    }
   } catch (error) {
-    alert(error.message || 'Could not sign in.');
+    setLoginError(error.message || 'Could not sign in.');
   } finally {
+    setLoginLoading(false, credentials.role);
     loginInProgress = false;
   }
 }
@@ -218,41 +248,16 @@ async function closeSession() {
     render();
     return true;
   } catch (error) {
-    alert(error.message || 'Could not sign out.');
+    notify(error.message || 'Could not sign out.', 'error');
     return false;
   }
 }
 
-async function importDriveBackup() {
-  if (state.currentUser?.role !== 'admin' || revision !== 0 || pending || activeSync) return;
-  const file = document.getElementById('driveBackupFile').files[0];
-  if (!file) return alert('Select meal_tracker_db.json from Google Drive.');
-  if (!confirm('Import this backup into the new MongoDB database?')) return;
-  const button = document.getElementById('importDriveButton');
-  button.disabled = true;
-  try {
-    const data = JSON.parse(await file.text());
-    if (document.getElementById('includeBrowserBackups').checked) {
-      const old = JSON.parse(localStorage.getItem('mt_pro_data')) || {};
-      data.monthlyBackups = { ...data.monthlyBackups, ...old.monthlyBackups };
-      const notices = [...(data.mealOffNotices ?? []), ...(old.mealOffNotices ?? [])];
-      data.mealOffNotices = [...new Map(notices.map(notice => [notice.id, notice])).values()];
-    }
-    const response = await api('import', {
-      method: 'POST',
-      body: { data: dataSnapshot(data), revision, mutationId: crypto.randomUUID() }
-    });
-    if (pending) {
-      showDatabaseStatus('Backup imported. Download local edits before reloading.', true);
-      return;
-    }
-    applySnapshot(response);
-    showDatabaseStatus('Imported and synced');
-  } catch (error) {
-    alert(error.message || 'Could not import the backup.');
-  } finally {
-    button.disabled = false;
-  }
-}
-
 window.addEventListener('online', () => state.currentUser ? syncDatabase() : initializeDatabase());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !state.currentUser || !navigator.onLine || activeSync || pending) return;
+  const now = Date.now();
+  if (now - lastVisibilitySync < 15000) return;
+  lastVisibilitySync = now;
+  syncDatabase();
+});

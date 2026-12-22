@@ -8,6 +8,6 @@
     "deploy:bootstrap": "node scripts/deploy-with-secrets.js"
   },
   "dependencies": {
-    "mongodb": "6.20.0"
+    "mongodb": "^7.10.1"
   }
 }

@@ -131,7 +131,10 @@ export function viewData(data, user) {
   return {
     ...data,
     members: data.members.map(item => item.id === user.id ? item : { id: item.id, name: item.name }),
-    logs: data.logs.filter(item => item.actorId === user.id),
+    logs: data.logs.filter(item =>
+      item.actorId === user.id ||
+      (item.actorId == null && item.user.trim().toLowerCase() === user.name.trim().toLowerCase())
+    ),
     monthlyBackups: Object.fromEntries(Object.entries(data.monthlyBackups).map(([month, item]) =>
       [month, { ...item, memberStats: item.memberStats.filter(entry => entry.id === user.id) }])),
     mealOffNotices: data.mealOffNotices.filter(item => item.memberId === user.id)

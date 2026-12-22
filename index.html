@@ -2,12 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Meal Tracker Pro</title>
 
   <!-- PWA Meta Tags -->
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#0B0F19" id="themeColorMeta">
+  <script>
+    if (localStorage.getItem('mealcount_theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+    }
+  </script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -21,6 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Poppins:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
@@ -40,6 +46,7 @@
       font-family: 'Outfit', sans-serif;
       background-color: #FBFBFB;
       -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.15s ease, color 0.15s ease;
     }
     h1, h2, h3, h4, h5, h6,
     .font-heading,
@@ -55,37 +62,68 @@
       font-family: 'JetBrains Mono', monospace !important;
     }
     .tab-active { background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); color: #1E293B !important; }
+    .bottom-tab-active { color: #2563EB !important; background: #EFF6FF; }
+    html.dark body { background-color: #0B0F19; color: #E2E8F0; }
+    html.dark header { background-color: rgba(15, 23, 42, 0.95) !important; border-color: #1E293B !important; }
+    html.dark #authOverlay { background-color: #0B0F19 !important; color: #E2E8F0 !important; }
+    html.dark .bg-white { background-color: #111827 !important; color: #E2E8F0; }
+    html.dark .bg-white\/95 { background-color: rgba(15, 23, 42, 0.95) !important; }
+    html.dark .bg-slate-50, html.dark .bg-slate-50\/70 { background-color: #1E293B !important; color: #E2E8F0; }
+    html.dark .bg-slate-100 { background-color: #1E293B !important; color: #CBD5E1; }
+    html.dark .bg-slate-200 { background-color: #334155 !important; color: #E2E8F0; }
+    html.dark .border, html.dark .border-b, html.dark .border-t, html.dark .border-slate-200 { border-color: #1E293B !important; }
+    html.dark .text-slate-900, html.dark .text-slate-800 { color: #F1F5F9 !important; }
+    html.dark .text-slate-700, html.dark .text-slate-600 { color: #CBD5E1 !important; }
+    html.dark .text-slate-500, html.dark .text-slate-400 { color: #94A3B8 !important; }
+    html.dark input:not([type=checkbox]):not([type=file]), html.dark select, html.dark textarea {
+      background-color: #0F172A !important; border-color: #334155 !important; color: #F1F5F9 !important;
+    }
+    html.dark .tab-active { background: #0F172A !important; color: #F8FAFC !important; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+    html.dark .bottom-tab-active { color: #60A5FA !important; background: #1E293B !important; }
+    html.dark .bg-orange-100 { background-color: rgba(154, 52, 18, 0.3) !important; border-color: rgba(234, 88, 12, 0.4) !important; color: #FED7AA !important; }
+    html.dark .bg-blue-100 { background-color: rgba(30, 64, 175, 0.3) !important; border-color: rgba(59, 130, 246, 0.4) !important; color: #BFDBFE !important; }
+    html.dark .bg-blue-50, html.dark .bg-blue-50\/80 { background-color: rgba(30, 58, 138, 0.25) !important; border-color: rgba(59, 130, 246, 0.35) !important; }
+    html.dark .bg-green-100 { background-color: rgba(22, 101, 52, 0.3) !important; border-color: rgba(34, 197, 94, 0.4) !important; color: #BBF7D0 !important; }
+    html.dark .bg-green-50\/70 { background-color: rgba(20, 83, 45, 0.25) !important; border-color: rgba(34, 197, 94, 0.35) !important; }
+    html.dark .bg-red-50 { background-color: rgba(127, 29, 29, 0.25) !important; border-color: rgba(239, 68, 68, 0.4) !important; }
+    html.dark #mobileBottomNav { background-color: rgba(15, 23, 42, 0.96) !important; border-color: #1E293B !important; }
+    html.dark .toast-item { background-color: #1E293B !important; border-color: #334155 !important; color: #F1F5F9 !important; }
     @media print { .no-print { display: none !important; } .print-only { display: block !important; } }
     .print-only { display: none; }
   </style>
 </head>
 <body class="min-h-screen pb-24 font-sans text-slate-800">
 
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toastContainer" aria-live="polite" class="no-print fixed top-4 left-1/2 -translate-x-1/2 z-[200] w-[92%] max-w-sm space-y-2 pointer-events-none"></div>
+
   <!-- AUTH / LOGIN OVERLAY -->
   <div id="authOverlay" class="fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center p-6 text-center">
+    <img src="icon-192.png" alt="Meal Tracker Pro" class="w-14 h-14 rounded-2xl shadow-md border border-slate-200 mb-3">
     <h1 class="text-2xl font-bold mb-1">Meal Tracker Pro</h1>
-    <p class="text-sm text-slate-500 mb-6">Login to view or manage meals</p>
-    <p data-database-status role="status" class="mb-3 text-xs text-slate-500"></p>
+    <p class="text-sm text-slate-500 mb-4">Login to view or manage meals</p>
+    <p data-database-status role="status" class="mb-2 text-xs text-slate-500"></p>
+    <p id="loginError" role="alert" class="hidden w-full max-w-xs mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></p>
 
     <div class="w-full max-w-xs flex bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-500 mb-4">
-      <button onclick="setAuthTab('member')" id="tabMemberBtn" class="flex-1 py-2 rounded-lg tab-active">Member Login</button>
-      <button onclick="setAuthTab('admin')" id="tabAdminBtn" class="flex-1 py-2 rounded-lg">Admin Login</button>
+      <button type="button" onclick="setAuthTab('member')" id="tabMemberBtn" class="flex-1 py-2 rounded-lg tab-active">Member Login</button>
+      <button type="button" onclick="setAuthTab('admin')" id="tabAdminBtn" class="flex-1 py-2 rounded-lg">Admin Login</button>
     </div>
 
     <!-- Member Login Form -->
-    <div id="memberAuthForm" class="w-full max-w-xs space-y-3">
-      <input type="text" id="loginName" placeholder="Full Name (saved by Admin)" class="w-full p-3 border rounded-xl text-sm">
-      <input type="tel" id="loginPhone" placeholder="Mobile Number" class="w-full p-3 border rounded-xl text-sm">
-      <button onclick="loginMember()" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold text-sm">Login as Member</button>
+    <form id="memberAuthForm" onsubmit="event.preventDefault(); loginMember();" class="w-full max-w-xs space-y-3">
+      <input type="text" id="loginName" autocomplete="name" placeholder="Full Name (saved by Admin)" class="w-full p-3 border rounded-xl text-sm">
+      <input type="tel" id="loginPhone" autocomplete="tel" placeholder="Mobile Number" class="w-full p-3 border rounded-xl text-sm">
+      <button type="submit" id="memberLoginBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl font-bold text-sm transition">Login as Member</button>
       <p class="text-xs text-slate-400">Ask admin to add you if you are not registered yet.</p>
-    </div>
+    </form>
 
     <!-- Admin Login Form -->
-    <div id="adminAuthForm" class="w-full max-w-xs space-y-3 hidden">
-      <input type="text" id="adminName" placeholder="Admin Name" class="w-full p-3 border rounded-xl text-sm">
-      <input type="password" id="adminPin" placeholder="Password" class="w-full p-3 border rounded-xl text-sm">
-      <button onclick="loginAdmin()" class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold text-sm">Login as Admin</button>
-    </div>
+    <form id="adminAuthForm" onsubmit="event.preventDefault(); loginAdmin();" class="w-full max-w-xs space-y-3 hidden">
+      <input type="text" id="adminName" autocomplete="username" placeholder="Admin Name" class="w-full p-3 border rounded-xl text-sm">
+      <input type="password" id="adminPin" autocomplete="current-password" placeholder="Password" class="w-full p-3 border rounded-xl text-sm">
+      <button type="submit" id="adminLoginBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white py-3 rounded-xl font-bold text-sm transition">Login as Admin</button>
+    </form>
   </div>
 
   <!-- SHARE CREDENTIAL MODAL -->
@@ -213,6 +251,11 @@
           <input type="month" id="monthSelect" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
         </label>
 
+        <!-- Dark Mode Toggle -->
+        <button type="button" id="themeToggleBtn" onclick="toggleTheme()" class="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition shadow-xs shrink-0 text-sm" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
+          🌙
+        </button>
+
         <!-- Logout Icon Button -->
         <button type="button" onclick="logout()" class="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 border border-slate-200 hover:border-red-200 transition shadow-xs shrink-0" title="Logout">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 sm:w-4.5 sm:h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -225,6 +268,15 @@
 
   <!-- MAIN (Exact Original Layout & Colors) -->
   <main class="max-w-xl mx-auto p-4 space-y-4">
+    <!-- Quick Month Switcher -->
+    <div class="no-print flex items-center justify-between bg-white border rounded-2xl px-2 py-1.5 shadow-2xs">
+      <button type="button" onclick="shiftMonth(-1)" class="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center font-bold text-slate-600 transition" aria-label="Previous month">‹</button>
+      <button type="button" id="monthSwitcherLabel" onclick="try{const el=document.getElementById('monthSelect'); el.showPicker ? el.showPicker() : el.focus();}catch(e){}" class="text-xs sm:text-sm font-bold text-slate-800 hover:text-blue-600 transition px-3 py-1 rounded-lg">
+        —
+      </button>
+      <button type="button" onclick="shiftMonth(1)" class="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center font-bold text-slate-600 transition" aria-label="Next month">›</button>
+    </div>
+
     <!-- KPI Section (Original Orange, Blue, Green) -->
     <section class="grid grid-cols-3 gap-2">
         <div class="bg-orange-100 p-3 rounded-2xl border border-orange-200">
@@ -260,8 +312,8 @@
       </button>
     </div>
 
-    <!-- Navigation (Original buttons) -->
-    <nav class="no-print flex bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-500">
+    <!-- Navigation (Desktop Pill Bar) -->
+    <nav class="no-print hidden sm:flex bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-500">
       <button onclick="showTab('summary')" id="btn-summary" class="flex-1 py-2 rounded-lg tab-active">Summary</button>
       <button onclick="showTab('meals')" id="btn-meals" class="flex-1 py-2 rounded-lg">Meals</button>
       <button onclick="showTab('costs')" id="btn-costs" class="flex-1 py-2 rounded-lg">Costs</button>
@@ -374,10 +426,16 @@
             </div>
             <button id="saveCostBtn" onclick="saveCost()" class="w-full bg-orange-500 hover:bg-orange-600 text-white py-3 rounded-xl font-bold text-sm transition shadow-sm">Save Expense</button>
         </div>
-        <div class="bg-white border rounded-2xl p-4 space-y-2 shadow-sm">
-            <div class="flex justify-between items-center">
+        <div class="bg-white border rounded-2xl p-4 space-y-3 shadow-sm">
+            <div class="flex justify-between items-center gap-2">
                 <h3 class="text-xs font-bold uppercase text-slate-500">Expenses for this Month</h3>
-                <span id="costCountBadge" class="text-[10px] font-bold text-slate-400"></span>
+                <span id="costCountBadge" class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg shrink-0"></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input type="search" id="costSearchInput" oninput="render()" placeholder="Search note (e.g. chicken, gas)..." class="w-full p-2 border rounded-xl text-xs">
+                <select id="costFilterMember" onchange="render()" class="w-full p-2 border rounded-xl text-xs font-semibold bg-white text-slate-800">
+                  <option value="">All Members</option>
+                </select>
             </div>
             <div id="costHistoryList" class="space-y-2 max-h-60 overflow-y-auto text-xs"></div>
         </div>
@@ -465,17 +523,6 @@
             <div id="adminDetailedAuditLog" class="space-y-2 text-xs max-h-64 overflow-y-auto"></div>
         </div>
 
-        <div id="driveImport" class="bg-white border rounded-2xl p-4 space-y-2">
-            <h3 class="font-bold text-sm">Import Google Drive backup</h3>
-            <p class="text-xs text-slate-500">Choose meal_tracker_db.json before adding records to MongoDB.</p>
-            <input type="file" id="driveBackupFile" accept=".json,application/json" class="w-full p-2 border rounded-lg text-xs">
-            <label class="flex gap-2 items-center text-xs">
-              <input type="checkbox" id="includeBrowserBackups">
-              Include monthly backups and meal-off notices saved in this browser
-            </label>
-            <button type="button" id="importDriveButton" onclick="importDriveBackup()" class="bg-slate-900 text-white py-2 px-4 rounded-lg text-xs font-bold">Import backup</button>
-        </div>
-
         <!-- Danger Zone / Database Reset -->
         <div class="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-2">
             <h3 class="font-bold text-sm text-red-700">Database Clean / Reset</h3>
@@ -488,9 +535,73 @@
 
   </main>
 
+  <!-- MOBILE BOTTOM NAVIGATION -->
+  <nav id="mobileBottomNav" class="no-print sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around gap-1 shadow-lg">
+    <button type="button" onclick="showTab('summary')" id="mbtn-summary" class="flex-1 flex flex-col items-center py-1.5 rounded-xl text-[10px] font-bold text-slate-500 bottom-tab-active transition">
+      <span class="text-base leading-none mb-0.5">📊</span><span>Summary</span>
+    </button>
+    <button type="button" onclick="showTab('meals')" id="mbtn-meals" class="flex-1 flex flex-col items-center py-1.5 rounded-xl text-[10px] font-bold text-slate-500 transition">
+      <span class="text-base leading-none mb-0.5">🍽️</span><span>Meals</span>
+    </button>
+    <button type="button" onclick="showTab('costs')" id="mbtn-costs" class="flex-1 flex flex-col items-center py-1.5 rounded-xl text-[10px] font-bold text-slate-500 transition">
+      <span class="text-base leading-none mb-0.5">💰</span><span>Costs</span>
+    </button>
+    <button type="button" onclick="showTab('admin')" id="mbtn-admin" class="flex-1 flex flex-col items-center py-1.5 rounded-xl text-[10px] font-bold text-slate-500 transition">
+      <span class="text-base leading-none mb-0.5">⚙️</span><span>Admin</span>
+    </button>
+  </nav>
+
   <script src="/sync.js"></script>
   <script>
     let selectedShareMember = null;
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return alert(message);
+      const colors = {
+        success: 'bg-green-600 text-white border-green-700',
+        error: 'bg-red-600 text-white border-red-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-item pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-semibold text-center transition-opacity duration-300 whitespace-pre-line ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function applyThemeIcon() {
+      const btn = document.getElementById('themeToggleBtn');
+      const isDark = document.documentElement.classList.contains('dark');
+      if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+      const meta = document.getElementById('themeColorMeta');
+      if (meta) meta.setAttribute('content', isDark ? '#0B0F19' : '#ffffff');
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('mealcount_theme', isDark ? 'dark' : 'light'); } catch {}
+      applyThemeIcon();
+    }
+
+    function shiftMonth(delta) {
+      const el = document.getElementById('monthSelect');
+      if (!el || !el.value) return;
+      const [y, m] = el.value.split('-').map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      el.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      render();
+    }
+
+    function stepMeal(memberId, delta) {
+      const sel = document.getElementById(`in-m-${memberId}`);
+      if (!sel) return;
+      const next = Math.max(0, Math.min(10, (parseInt(sel.value, 10) || 0) + delta));
+      sel.value = String(next);
+    }
 
     function escapeHtml(value) {
       const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -514,6 +625,7 @@
     // AUTHENTICATION
     // -------------------------------------------------------------
     function setAuthTab(tab) {
+      if (typeof setLoginError === 'function') setLoginError('');
       if (tab === 'member') {
         document.getElementById('tabMemberBtn').className = "flex-1 py-2 rounded-lg tab-active";
         document.getElementById('tabAdminBtn').className = "flex-1 py-2 rounded-lg";
@@ -530,14 +642,14 @@
     function loginMember() {
       const name = document.getElementById('loginName').value.trim();
       const phone = document.getElementById('loginPhone').value.trim();
-      if (!name || !phone) return alert("Please enter both Name and Mobile Number");
+      if (!name || !phone) return setLoginError("Please enter both Name and Mobile Number");
       return signIn({ role: 'member', name, phone });
     }
 
     function loginAdmin() {
       const name = document.getElementById('adminName').value.trim();
       const password = document.getElementById('adminPin').value;
-      if (!password) return alert("Please enter the admin password");
+      if (!password) return setLoginError("Please enter the admin password");
       return signIn({ role: 'admin', name, password });
     }
 
@@ -559,8 +671,8 @@
     function addMember() {
         const name = document.getElementById('newMemberName').value.trim();
         const phone = document.getElementById('newMemberPhone').value.trim();
-        if(!name) return alert("Enter member name");
-        if(!phone) return alert("Enter mobile number");
+        if(!name) return showToast("Enter member name", "error");
+        if(!phone) return showToast("Enter mobile number", "error");
 
         const member = { id: Date.now(), name, phone };
         state.members.push(member);
@@ -673,7 +785,7 @@
     }
 
     function copyShareCredential() {
-      navigator.clipboard.writeText(getCredentialText()).then(() => alert("Credential copied to clipboard!"));
+      navigator.clipboard.writeText(getCredentialText()).then(() => showToast("Credential copied to clipboard!", "success"));
     }
 
     function shareWhatsApp() {
@@ -1113,9 +1225,9 @@
       if (!activeVoucherData) return;
       const text = getVoucherShareText(activeVoucherData);
       navigator.clipboard.writeText(text).then(() => {
-        alert("Voucher slip details copied to clipboard!");
+        showToast("Voucher slip details copied to clipboard!", "success");
       }).catch(() => {
-        alert("Failed to copy to clipboard.");
+        showToast("Failed to copy to clipboard.", "error");
       });
     }
 
@@ -1461,7 +1573,7 @@
       const synced = await save();
       toggleAdminAddOffForm(false);
       if (noteEl) noteEl.value = '';
-      if (synced) alert(`মেম্বার ${member.name}-এর মিল বন্ধের নোটিশ সফলভাবে সেভ হয়েছে!\n\nবন্ধ শুরু: ${formatDateNice(fromDate)}\nপুনরায় চালু: ${formatDateNice(resumeDate)}`);
+      if (synced) showToast(`মেম্বার ${member.name}-এর মিল বন্ধের নোটিশ সেভ হয়েছে!`, "success");
     }
 
     function renderAdminTabOffNotices() {
@@ -1572,7 +1684,7 @@
 
       addLog(`Created monthly report backup for ${month}`);
       if (!await save()) return;
-      alert(`Monthly backup for ${month} saved successfully!`);
+      showToast(`Monthly backup for ${month} saved!`, "success");
     }
 
     function deleteMonthlyBackup(month) {
@@ -1585,7 +1697,7 @@
     function loadArchivedMonth(month) {
       document.getElementById('monthSelect').value = month;
       render();
-      alert(`Loaded report for ${month}`);
+      showToast(`Loaded report for ${month}`, "info");
     }
 
     // -------------------------------------------------------------
@@ -1593,7 +1705,7 @@
     // -------------------------------------------------------------
     async function saveMeals() {
         const date = document.getElementById('mealDate').value;
-        if(!date) return alert("Select a date");
+        if(!date) return showToast("Select a date", "error");
         if(!state.meals[date]) state.meals[date] = {};
 
         const whoRole = state.currentUser ? state.currentUser.role : 'admin';
@@ -1654,9 +1766,9 @@
 
         if (!await save()) return;
         if (changes.length > 0) {
-            alert(`Meals saved for ${date}!\nChanges recorded: ${changes.join(', ')}`);
+            showToast(`Meals saved (${date})\n${changes.join(', ')}`, "success");
         } else {
-            alert(`Meals saved for ${date}!`);
+            showToast(`Meals saved for ${date}!`, "success");
         }
     }
 
@@ -1695,16 +1807,16 @@
           mid = state.currentUser.id;
         }
 
-        if (!amtRaw) return alert("Please enter an amount");
-        if (!mid) return alert("Please select who paid for this expense");
+        if (!amtRaw) return showToast("Please enter an amount", "error");
+        if (!mid) return showToast("Please select who paid for this expense", "error");
 
         let amt = 0;
         try {
           amt = eval(amtRaw.replace(/[^-()\d/*+.]/g, ''));
         } catch(e) {
-          return alert("Invalid amount calculation");
+          return showToast("Invalid amount calculation", "error");
         }
-        if(!Number.isFinite(amt) || amt <= 0) return alert("Invalid amount entered");
+        if(!Number.isFinite(amt) || amt <= 0) return showToast("Invalid amount entered", "error");
 
         const payerName = state.members.find(x => x.id == mid)?.name || (mid === 'mess_fund' ? 'Common Fund' : 'Member');
         const who = (state.currentUser && state.currentUser.role === 'admin') ? 'Admin' : `Member ${state.currentUser ? state.currentUser.name : ''}`;
@@ -1727,7 +1839,7 @@
           addLog(`${who} updated expense: ${amt} (${cost.note})`);
           cancelCostEdit();
           if (!await save()) return;
-          alert("Expense updated successfully!");
+          showToast("Expense updated!", "success");
         } else {
           state.costs.push({
               id: Date.now(),
@@ -1740,7 +1852,7 @@
           addLog(`${who} added cost: ${amt} by ${payerName}`);
           document.getElementById('costAmount').value = '';
           document.getElementById('costNote').value = '';
-          if (await save()) alert("Cost Saved Successfully");
+          if (await save()) showToast("Expense saved!", "success");
         }
     }
 
@@ -1841,8 +1953,12 @@
     function showTab(tab) {
         document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
         document.getElementById('tab-'+tab).classList.remove('hidden');
-        document.querySelectorAll('nav button').forEach(b => b.classList.remove('tab-active'));
-        document.getElementById('btn-'+tab).classList.add('tab-active');
+        ['summary', 'meals', 'costs', 'admin'].forEach(t => {
+          const btn = document.getElementById('btn-'+t);
+          if (btn) btn.classList.toggle('tab-active', t === tab);
+          const mbtn = document.getElementById('mbtn-'+t);
+          if (mbtn) mbtn.classList.toggle('bottom-tab-active', t === tab);
+        });
     }
 
     function render() {
@@ -1858,11 +1974,13 @@
         if (role === 'admin') {
           userBadge.innerHTML = `<span data-user="${escapeHtml(state.currentUser.name)}" onclick="showUserActivity(this.dataset.user)" class="cursor-pointer hover:underline" title="Click to view last 30 days activity">Admin: ${escapeHtml(state.currentUser.name)}</span>`;
           userBadge.className = "text-[10px] text-blue-600 font-bold uppercase";
-          document.getElementById('btn-admin').classList.remove('hidden');
+          document.getElementById('btn-admin')?.classList.remove('hidden');
+          document.getElementById('mbtn-admin')?.classList.remove('hidden');
         } else {
           userBadge.innerHTML = `<span data-user="${escapeHtml(state.currentUser.name)}" onclick="showUserActivity(this.dataset.user)" class="cursor-pointer hover:underline" title="Click to view last 30 days activity">Member: ${escapeHtml(state.currentUser.name)}</span>`;
           userBadge.className = "text-[10px] text-green-600 font-bold uppercase";
-          document.getElementById('btn-admin').classList.add('hidden');
+          document.getElementById('btn-admin')?.classList.add('hidden');
+          document.getElementById('mbtn-admin')?.classList.add('hidden');
         }
 
         // Live Header Date Display
@@ -1876,14 +1994,17 @@
           headerMobile.innerText = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
         }
 
-        // Update Month Select Button Tooltip
+        // Update Month Select Button Tooltip & Switcher Label
         const curMonthVal = document.getElementById('monthSelect')?.value;
         const monthBtn = document.getElementById('monthSelectBtn');
-        if (monthBtn && curMonthVal) {
+        const monthLabel = document.getElementById('monthSwitcherLabel');
+        if (curMonthVal) {
           try {
             const [y, m] = curMonthVal.split('-');
-            const mName = new Date(parseInt(y), parseInt(m) - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-            monthBtn.setAttribute('title', `Selected Month: ${mName} (Click to change)`);
+            const mNameLong = new Date(parseInt(y), parseInt(m) - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+            const mNameShort = new Date(parseInt(y), parseInt(m) - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+            if (monthBtn) monthBtn.setAttribute('title', `Selected Month: ${mNameShort} (Click to change)`);
+            if (monthLabel) monthLabel.innerText = mNameLong;
           } catch(e) {}
         }
 
@@ -1949,15 +2070,19 @@
         // Render Advance Meal Notice (Tomorrow)
         renderAdvanceMealSection();
 
-        // Summary List (With Bill Slip button)
-        document.getElementById('summaryList').innerHTML = memberStats.map(m => {
+        // Summary List (With Bill Slip button & Meal Share Bar)
+        document.getElementById('summaryList').innerHTML = memberStats.length === 0 ?
+            `<div class="text-xs text-slate-400 text-center py-4">No members added yet.</div>` :
+            memberStats.map(m => {
             const expense = m.mMeals * rate;
             const balance = m.mPaid - expense;
+            const sharePct = totalMeals > 0 ? Math.round((m.mMeals / totalMeals) * 100) : 0;
             return `
-                <div class="p-3 border rounded-xl bg-slate-50 flex justify-between items-center gap-2">
+                <div class="p-3 border rounded-xl bg-slate-50 space-y-2">
+                  <div class="flex justify-between items-center gap-2">
                     <div class="min-w-0">
                         <div class="font-bold text-sm truncate">${escapeHtml(m.name)} <span class="text-[10px] text-slate-400 font-normal">${escapeHtml(m.phone || '')}</span></div>
-                        <div class="text-[10px] text-slate-500">Meals: ${m.mMeals} | Paid: ${m.mPaid.toFixed(2)}</div>
+                        <div class="text-[10px] text-slate-500">Meals: ${m.mMeals} (${sharePct}%) | Paid: ${m.mPaid.toFixed(2)}</div>
                     </div>
                     <div class="text-right shrink-0 flex flex-col items-end gap-1">
                         <div class="text-xs font-bold ${balance >= 0 ? 'text-green-600' : 'text-red-600'}">
@@ -1967,6 +2092,10 @@
                           <span>🧾</span> Slip
                         </button>
                     </div>
+                  </div>
+                  <div class="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div class="h-full ${balance >= 0 ? 'bg-green-500' : 'bg-blue-500'} rounded-full transition-all" style="width:${sharePct}%"></div>
+                  </div>
                 </div>
             `;
         }).join('');
@@ -2018,9 +2147,13 @@
                       ${role === 'member' ? '<span class="text-[10px] text-green-600 font-semibold block">(Your Meal)</span>' : ''}
                       ${offBadge}
                     </div>
-                    <select id="in-m-${m.id}" class="w-24 p-2 border rounded-lg text-xs font-bold bg-white text-center text-slate-800 focus:outline-none focus:border-blue-500 shrink-0">
-                        ${options}
-                    </select>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" onclick="stepMeal(${m.id}, -1)" class="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 text-sm transition" aria-label="Decrease meal">−</button>
+                      <select id="in-m-${m.id}" class="w-14 p-1.5 border rounded-lg text-xs font-bold bg-white text-center text-slate-800 focus:outline-none focus:border-blue-500">
+                          ${options}
+                      </select>
+                      <button type="button" onclick="stepMeal(${m.id}, 1)" class="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 text-sm transition" aria-label="Increase meal">+</button>
+                    </div>
                 </div>
             `;
           }).join('');
@@ -2148,11 +2281,29 @@
           }
         }
 
-        // Cost list
-        const monthCosts = state.costs.filter(c => c.date && c.date.startsWith(month));
+        // Populate Expense Filter Member dropdown
+        const costFilterMember = document.getElementById('costFilterMember');
+        if (costFilterMember) {
+          const prevFilter = costFilterMember.value;
+          costFilterMember.innerHTML = `<option value="">All Members</option>` +
+            `<option value="mess_fund">Common Mess Fund</option>` +
+            state.members.map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+          if (prevFilter) costFilterMember.value = prevFilter;
+        }
+
+        // Cost list with search & member filter
+        const costSearch = (document.getElementById('costSearchInput')?.value || '').trim().toLowerCase();
+        const costMemberFilterVal = costFilterMember?.value || '';
+        const monthCosts = state.costs.filter(c => {
+          if (!c.date || !c.date.startsWith(month)) return false;
+          if (costMemberFilterVal && String(c.memberId) !== String(costMemberFilterVal)) return false;
+          if (costSearch && !(c.note || '').toLowerCase().includes(costSearch)) return false;
+          return true;
+        }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id);
+        const filteredTotal = monthCosts.reduce((s, c) => s + (c.amount || 0), 0);
         const costCountBadge = document.getElementById('costCountBadge');
         if (costCountBadge) {
-          costCountBadge.innerText = `${monthCosts.length} item${monthCosts.length === 1 ? '' : 's'}`;
+          costCountBadge.innerText = `${monthCosts.length} item${monthCosts.length === 1 ? '' : 's'} · ${filteredTotal.toFixed(2)}`;
         }
 
         document.getElementById('costHistoryList').innerHTML = monthCosts.length === 0 ?
@@ -2328,7 +2479,7 @@
             txt += `• ${m.name}: Meals ${mMeals}, Paid ${mPaid.toFixed(2)}, ${balance >= 0 ? 'Collect' : 'Due'} ${Math.abs(balance).toFixed(2)}\n`;
         });
 
-        navigator.clipboard.writeText(txt).then(() => alert("Summary copied!"));
+        navigator.clipboard.writeText(txt).then(() => showToast("Summary copied!", "success"));
     }
 
     async function resetAllData() {
@@ -2337,7 +2488,7 @@
 
       state = { ...emptyState(), currentUser: state.currentUser };
       addLog("Database cleared and reset", "database_reset");
-      if (await save()) alert("Database has been cleared.");
+      if (await save()) showToast("Database has been cleared.", "info");
     }
 
     // PWA Service Worker Registration
@@ -2355,6 +2506,7 @@
     document.getElementById('monthSelect').addEventListener('change', render);
     document.getElementById('mealDate').addEventListener('change', render);
     
+    applyThemeIcon();
     render();
     initializeDatabase();
   </script>

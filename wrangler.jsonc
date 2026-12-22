@@ -1,7 +1,8 @@
 {
   "name": "mealcount",
   "main": "worker/index.js",
-  "compatibility_date": "2026-08-04",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
@@ -9,5 +10,16 @@
   },
   "vars": {
     "MONGODB_DATABASE": "mealcount"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
   }
 }

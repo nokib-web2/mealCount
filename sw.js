@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mealtracker-mongodb-v1';
+const CACHE_NAME = 'mealtracker-mongodb-v2';
 const SHELL = ['/', '/sync.js', '/manifest.json', '/icon-192.png', '/icon-512.png',
   '/favicon.png', '/apple-touch-icon.png'];
 
