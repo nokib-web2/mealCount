@@ -23,18 +23,18 @@ A modern, mobile-first Progressive Web App (PWA) for managing mess meals, daily 
 ## Cloudflare Worker setup
 
 1. Create an Atlas database user with read/write access to the `mealcount` database and copy its driver connection string. Configure Atlas network access for the Worker deployment.
-2. In Cloudflare, open **Workers & Pages → your MealCount Worker → Settings → Variables and Secrets**. Add two runtime secrets.
+2. `wrangler.jsonc` uses `mealcount` for the Worker and database names. Set `name` to the name of your existing Worker if it differs. Carry over any routes and custom domains configured for that Worker before deploying.
+3. Configure `MONGODB_URI` with the Atlas driver connection string and `ADMIN_PASSWORD` with a new, unique MealCount admin password of at least 12 characters.
 
-   - `MONGODB_URI` holds your Atlas driver connection string.
-   - `ADMIN_PASSWORD` holds a new, unique admin password of at least 12 characters. The Worker uses this password for admin login. Change it in Cloudflare when needed.
+   - **First deployment from a static-only Worker.** Under **Settings → Builds**, add both names as **Secret** entries for the production build and set **Deploy command** to `npm run deploy:bootstrap`. The command uploads the Worker and installs both values as runtime secrets in the same deployment.
+   - **Worker with runtime secrets enabled.** Add or update the values under **Settings → Variables and secrets**. Use `npm run deploy` for code deployments.
 
-3. `wrangler.jsonc` uses `mealcount` for the Worker and database names. Set `name` to the name of your existing Worker if it differs. Carry over any routes and custom domains configured for that Worker before deploying.
-4. A Git-connected build can install dependencies with `npm ci` and deploy with `npm run deploy`. For a terminal deployment, run the same commands after signing in to Wrangler. Use separate MongoDB credentials or a separate database for testing.
+4. After a successful bootstrap, confirm both secrets appear under **Settings → Variables and secrets**. Set the Deploy command back to `npm run deploy` and delete the two temporary copies under **Builds**. Wrangler preserves the runtime secrets on subsequent deployments.
 5. Open the deployed site, sign in as admin, and check that the sync status says **Synced**. Use the full phone number stored by the admin when signing in as a member. Spaces and punctuation are ignored.
 
 For local development, put the two secrets in an ignored `.dev.vars` file, run `npm ci` and `npm run dev`, and open the Wrangler URL.
 
-[Cloudflare MongoDB setup](https://developers.cloudflare.com/workers/tutorials/connect-to-mongodb-atlas/) · [MongoDB Atlas connection setup](https://www.mongodb.com/docs/atlas/driver-connection/)
+[Cloudflare MongoDB setup](https://developers.cloudflare.com/workers/tutorials/connect-to-mongodb-atlas/) · [Uploading secrets with Worker code](https://developers.cloudflare.com/workers/configuration/secrets/#upload-secrets-alongside-code) · [MongoDB Atlas connection setup](https://www.mongodb.com/docs/atlas/driver-connection/)
 
 ## Optional Google Drive import
 
